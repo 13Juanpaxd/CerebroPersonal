@@ -1,0 +1,54 @@
+# Freekstyle PAL 1.00. Este pack es un punto de partida de investigacion;
+# todavia no hay hooks, bucle principal ni modulos especificos del juego.
+format = 1
+
+[id]
+serial = "SLES-50753"
+version = "1.00"
+region = "PAL"
+boot_elf = "SLES_507.53"
+psp_title = "Freekstyle (PS2RC experimental)"
+
+[verify]
+system_cnf_boot2 = 'cdrom0:\\SLES_507.53;1'
+elf_size = 1354088
+elf_sha256 = "4F12189B803FA650A08C9137FA369B64662BAC2F75DACF37E37A4563768A11FD"
+
+[memory]
+# Freekstyle mezcla las tablas iniciales del asignador con el segmento ejecutable.
+# Hasta separar de forma segura texto y datos, se conserva el segmento completo.
+code = [0x00100000, 0x00100000]
+data_end = 0x0024A680
+bss_end = 0x002A7710
+ram_end_psp = 0x01C00000
+
+[runtime]
+# Se completa al identificar el bucle de un fotograma estable.
+main_loop = ""
+cfg = "ps2rc.cfg"
+psp_module = "PS2RC_FREEKSTYLE"
+
+[translate]
+variant = "v0"
+unit = "main"
+
+[build]
+translation = "{work}/freekstyle/trans"
+hooks = "hooks.def"
+pkg_out = "{work}/freekstyle/psp"
+y_hdr = ""
+y_gen = ""
+# The generated VU0 module stays in {work}; it is reconstructed from the
+# player's own executable and is never part of the pack source tree.
+sources = ["src", "{work}/freekstyle"]
+defines = ["HLE_HAVE_VU0_MICRO"]
+
+[run]
+discmap = "{work}/freekstyle/discmap.txt"
+out = "{work}/freekstyle/runs"
+
+[stage]
+# Recursos del frontal de inicio. FE4.TRK es una pista de 64 MB que se deja
+# fuera hasta que el flujo llegue a reproducirla; el resto ocupa menos de 1 MB.
+include = ["SXDATA/FEND/*", "SXDATA/OPENING/*.LSC"]
+exclude = ["SXDATA/FEND/FE4.TRK"]

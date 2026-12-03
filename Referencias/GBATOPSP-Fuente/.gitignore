@@ -1,0 +1,27 @@
+# Archivos aportados por el usuario; nunca incluirlos en el repositorio.
+BIOS GBA/
+*.gba
+*.agb
+*.mb
+
+# Salidas generadas.
+out/
+out-rebuilt/
+out-fixed/
+out-official/
+out-sfo-fixed/
+out-optimized/
+out-*/
+dist/
+native/build/
+**/bin/
+**/obj/
+.vs/
+
+# Copia local de referencia del proyecto externo.
+vendor/
+tools/
+
+# Previsualizaciones temporales de conversion local.
+converted-*.png
+.edge-icon/

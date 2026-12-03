@@ -1,0 +1,42 @@
+/* Sony SDK functions verified by PS2Recomp's signature database. */
+HOOK(001000f0, sceGsResetGraph)
+HOOK(00100ac8, sceGsSyncV)
+HOOK(0010a3b8, InitThread)
+HOOK(0010b730, sceSifInitCmd)
+HOOK(0010bba8, freekstyle_sceSifSendCmd)
+HOOK(0010bbe8, freekstyle_isceSifSendCmd)
+HOOK(0010be00, sceSifInitRpc)
+HOOK(0010c470, sceSifBindRpc)
+HOOK(0010c640, sceSifCallRpc)
+HOOK(0010c830, sceSifCheckStatRpc)
+HOOK(0010d658, sceOpen)
+HOOK(0010d8e0, sceClose)
+HOOK(0010dc98, sceRead)
+HOOK(0010df08, sceWrite)
+HOOK(00110588, sceSifLoadFileReset)
+HOOK(00110bd0, _sceSifLoadModule)
+HOOK(00111158, sceSifResetIop)
+HOOK(001112c0, sceSifSyncIop)
+HOOK(001121e8, scePadInit)
+HOOK(00112448, scePadPortOpen)
+HOOK(00112798, scePadRead)
+HOOK(00112818, scePadGetState)
+HOOK(00113f60, sceCdSync)
+HOOK(001141e0, sceCdInit)
+HOOK(00114a90, sceMcInit)
+HOOK(00114e30, sceMcOpen)
+HOOK(00114fa0, sceMcClose)
+HOOK(001151c0, sceMcRead)
+HOOK(001152e0, sceMcWrite)
+HOOK(001154d0, sceMcSync)
+HOOK(0011bea8, memcpy)
+HOOK(0011c05c, memset)
+/* Freekstyle waits for GIF DMA's D_STAT.CIS2 bit after submitting the
+   opening splash. The PSP compact-memory path does not expose that register
+   to this translated polling loop, so complete the packet synchronously. */
+HOOK(00192550, freekstyle_gif_wait)
+/* Builds transformed vertices exclusively for the discarded GIF renderer. */
+HOOK(00166cc0, freekstyle_gif_transform)
+/* Camera coefficient normalization.  The original uses VU0 macro VRSQRT,
+   which this game's initial translated output predates. */
+HOOK(00143990, freekstyle_normalize_camera)

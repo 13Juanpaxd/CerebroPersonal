@@ -1,0 +1,1045 @@
+diff --git a/Makefile.set b/Makefile.set
+index aca0132..1b2f9a5 100644
+--- a/Makefile.set
++++ b/Makefile.set
+@@ -9,9 +9,9 @@ VERSION_BUILD = 3
+ 
+ # コンパイル条件の設定
+ # バージョン表記にtestとBUILD番号を含めるかどうかの設定
+-TEST_MODE = 1
++TEST_MODE = 0
+ 
+-USE_DEBUG = 1
++USE_DEBUG = 0
+ 
+ # WLANのON/OFF
+ USE_ADHOC = 0
+diff --git a/gpsp/Makefile b/gpsp/Makefile
+index 19e2c41..2c9e47f 100644
+--- a/gpsp/Makefile
++++ b/gpsp/Makefile
+@@ -18,6 +18,7 @@ PSP_EBOOT_PIC1  = ../image/up_gbsp_kai_launch01_s.png
+ 
+ OBJS            = main.o cpu_common.o cpu_asm.o cpu_c.o video.o memory.o sound.o input.o gu.o
+ OBJS           += gui.o zip.o cheats.o mips_stub.o fbm_print.o bios.o draw.o video_setting.o
++OBJS           += bootstrap.o
+ OBJS           += pspDveManager.o homehook.o unicode.o
+ 
+ ifeq ($(USE_ADHOC), 1)
+@@ -40,10 +41,12 @@ PSP_EBOOT_TITLE = UO gpSP kai ${VERSION_MAJOR}.${VERSION_MINOR} ${VERSION_OPT} B
+ 
+ VPATH           += ..
+ CFLAGS          += -O3 -DPSP_BUILD -G0 -funsigned-char
++CFLAGS          += -DG2PS_BUNDLE
+ CFLAGS          += -Wall
+ #CFLAGS          += -W -Wno-sign-compare
+ #CFLAGS          += -Wshadow -Wbad-function-cast -Wconversion -Wstrict-prototypes -Wmissing-declarations -Wmissing-prototypes -Wstrict-prototypes -Wnested-externs -Wredundant-decls 
+-CFLAGS          +=  -funsigned-char -ffast-math -fforce-addr -fmerge-all-constants -funsafe-loop-optimizations -ftree-loop-linear
++CFLAGS          +=  -funsigned-char -ffast-math -fmerge-all-constants -funsafe-loop-optimizations -fcommon
++LDFLAGS         += -fno-lto
+ 
+ CFLAGS          += -DVERSION_MAJOR=${VERSION_MAJOR}
+ CFLAGS          += -DVERSION_MINOR=${VERSION_MINOR}
+@@ -118,11 +121,12 @@ mips_stub.o		: ${SRC_DIR}mips_stub.S
+ fbm_print.o		: ${COMMON_FILE} ${UI_COMMON_FILE} ${SRC_DIR}fbm_print.c
+ bios.o			: ${COMMON_FILE} ${SRC_DIR}bios.c ${SRC_DIR}bios.h
+ draw.o			: ${COMMON_FILE} ${UI_COMMON_FILE} ${SRC_DIR}draw.c ${SRC_DIR}draw.h
+-pspDveManager.o : ${SRC_DIR}pspDveManager.S
+-homehook.o		: ${SRC_DIR}homehook.S
+ video_setting.o	: ${COMMON_FILE} ${SRC_DIR}video_setting.c
+ unicode.o		: ${COMMON_FILE} ${SRC_DIR}unicode.c
+ 
++pspDveManager.o : ${SRC_DIR}pspDveManager.S
++homehook.o		: ${SRC_DIR}homehook.S
++
+ ifdef USE_ADHOC
+ adhoc.o					: ${COMMON_FILE} ${SRC_DIR}adhoc.c ${SRC_DIR}adhoc.h
+ endif
+diff --git a/src/common.h b/src/common.h
+index dca54ee..ec97d5b 100644
+--- a/src/common.h
++++ b/src/common.h
+@@ -58,6 +58,9 @@
+ #include <kubridge.h>
+ #include <pspimpose_driver.h>
+ 
++/* PSP SDK releases now expose this structure as ScePspDateTime. */
++typedef ScePspDateTime pspTime;
++
+ #ifdef USE_ADHOC
+ #include <pspnet.h>
+ #include <pspnet_adhoc.h>
+diff --git a/src/gu.c b/src/gu.c
+index 47f76ed..a3b7ffe 100644
+--- a/src/gu.c
++++ b/src/gu.c
+@@ -294,6 +294,12 @@ void video_resolution(u32 frame)
+         current_parameter = &screen_parameter_psp_game[g_gpsp_config.screen_mode];
+         memcpy(&sp.screen_setting_1, &current_parameter->screen_setting_1, sizeof(float) * 20);
+ 
++        if(g_gpsp_config.screen_ratio == R16_9)
++        {
++          sp.screen_setting_1.x1 = 0;
++          sp.screen_setting_1.x2 = 480;
++        }
++
+         x = (sp.screen_setting_1.x2 - sp.screen_setting_1.x1) / 2;
+         y = (sp.screen_setting_1.y2 - sp.screen_setting_1.y1) / 2;
+         cx = sp.screen_setting_1.x1 + x;
+diff --git a/src/gui.c b/src/gui.c
+index 7b8cc99..5382b57 100644
+--- a/src/gui.c
++++ b/src/gui.c
+@@ -764,12 +764,15 @@ const u32 gamepad_config_map_init[MAX_GAMEPAD_CONFIG_MAP] =
+ void init_game_config()
+ {
+   u32 i;
+-  g_game_config.frameskip_type = auto_frameskip;
+-  g_game_config.frameskip_value = 9;
++  g_game_config.frameskip_type = no_frameskip;
++  g_game_config.frameskip_value = 0;
+   g_game_config.random_skip = NO;
+   g_game_config.clock_speed_number = 9;
+   g_game_config.audio_buffer_size_number = 2;
+-  g_game_config.update_backup_flag = NO;
++  /* A bundled game is normally closed through the PSP HOME menu, which can
++     terminate the process before gpSP reaches quit().  Persist cartridge
++     saves during play instead of waiting for that exit path. */
++  g_game_config.update_backup_flag = YES;
+   for(i = 0; i < MAX_CHEATS; i++)
+   {
+     g_game_config.cheats_flag[i].cheat_active = NO;
+@@ -777,19 +780,235 @@ void init_game_config()
+   }
+   memcpy(g_game_config.gamepad_config_map, gamepad_config_map_init, sizeof(gamepad_config_map_init));
+   g_game_config.use_default_gamepad_map = YES;
+-  g_game_config.allocate_sensor = NO;
++  /* 2 = D-pad enabled, 3 = D-pad disabled.  Values 0 and 1 are legacy. */
++  g_game_config.allocate_sensor = 2;
+ }
+ 
+ /*--------------------------------------------------------
+   gpSP cfgの初期化
+ --------------------------------------------------------*/
++u32 quick_settings_menu(u16 *original_screen)
++{
++  static const char *ratio_names[] = { "4:3", "16:9" };
++  static const char *filter_names[] = { "Sin filtro", "Bilineal" };
++  static const char *frameskip_names[] = { "Auto", "Manual", "Sin salto" };
++  static const char *clock_names[] = { "33", "66", "100", "133", "166", "200", "233", "266", "300", "333" };
++  static const char *fast_names[] = { "No", "Si" };
++  static const char *tab_names[] = { "AJUSTES", "ESTADOS", "CONTROLES" };
++  static const char *map_names[] = { "A", "B", "L", "R", "Start", "Select", "Rapido A", "Rapido B" };
++  static const u32 map_values[] = { BUTTON_ID_A, BUTTON_ID_B, BUTTON_ID_L, BUTTON_ID_R,
++    BUTTON_ID_START, BUTTON_ID_SELECT, BUTTON_ID_RAPIDFIRE_A, BUTTON_ID_RAPIDFIRE_B };
++  static const char *button_names[] = { "Triangulo", "Circulo", "Cruz", "Cuadrado", "L", "R", "Select", "Start" };
++  static const u32 button_indexes[] = { 0, 1, 2, 3, 4, 5, 10, 11 };
++  u32 selected = 0, tab = 0, running = 1, result = 0;
++  u32 previous_buttons = 0;
++  SceCtrlData ctrl_data;
++  char line[64];
++
++  void enforce_direction_mapping()
++  {
++    gamepad_config_map[6] = BUTTON_ID_DOWN;
++    gamepad_config_map[7] = BUTTON_ID_LEFT;
++    gamepad_config_map[8] = BUTTON_ID_UP;
++    gamepad_config_map[9] = BUTTON_ID_RIGHT;
++    gamepad_config_map[12] = BUTTON_ID_UP;
++    gamepad_config_map[13] = BUTTON_ID_DOWN;
++    gamepad_config_map[14] = BUTTON_ID_LEFT;
++    gamepad_config_map[15] = BUTTON_ID_RIGHT;
++  }
++
++  void draw_tab_bar()
++  {
++    sprintf(line, "< L   %s   R >", tab_names[tab]);
++    PRINT_STRING_BG(line, COLOR_ACTIVE_ITEM, COLOR_BG, 145, 20);
++    PRINT_STRING_BG("L/R: pestañas", COLOR_HELP_TEXT, COLOR_BG, 12, 20);
++  }
++
++  const char *mapping_name(u32 value)
++  {
++    for(u32 i = 0; i < 8; i++) if(map_values[i] == value) return map_names[i];
++    return value == BUTTON_ID_MENU ? "Menu" : "Ninguno";
++  }
++
++  pause_sound(1);
++  /* Do not reuse gpSP's global input state here.  It belongs to gameplay and
++     caused the first menu read to consume a stale direction or analog value. */
++  do
++  {
++    sceCtrlPeekBufferPositive(&ctrl_data, 1);
++    sceKernelDelayThread(20000);
++  } while(ctrl_data.Buttons & (PSP_CTRL_SELECT | PSP_CTRL_START));
++  video_resolution(FRAME_MENU);
++  enforce_direction_mapping();
++  while(running)
++  {
++    clear_screen(COLOR_BG);
++    blit_to_screen(original_screen, 240, 160, 230, 40);
++    draw_tab_bar();
++    if(tab == 0)
++    {
++      PRINT_STRING_BG("Configuracion rapida", COLOR_ACTIVE_ITEM, COLOR_BG, 12, 45);
++      sprintf(line, "Relacion de aspecto: %s", ratio_names[g_gpsp_config.screen_ratio]);
++      PRINT_STRING_BG(line, selected == 0 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 65);
++      sprintf(line, "Salto de cuadros: %s", frameskip_names[g_game_config.frameskip_type]);
++      PRINT_STRING_BG(line, selected == 1 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 85);
++      sprintf(line, "Limite de salto: %d", (int)g_game_config.frameskip_value);
++      PRINT_STRING_BG(line, selected == 2 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 105);
++      sprintf(line, "Filtro: %s", filter_names[g_gpsp_config.screen_filter]);
++      PRINT_STRING_BG(line, selected == 3 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 125);
++      sprintf(line, "CPU clock: %s MHz", clock_names[g_game_config.clock_speed_number]);
++      PRINT_STRING_BG(line, selected == 4 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 145);
++      sprintf(line, "Avance rapido: %s", fast_names[g_synchronize_flag ? 0 : 1]);
++      PRINT_STRING_BG(line, selected == 5 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 165);
++    }
++    else if(tab == 1)
++    {
++      PRINT_STRING_BG("Save states", COLOR_ACTIVE_ITEM, COLOR_BG, 12, 45);
++      sprintf(line, "Ranura: %d", (int)g_savestate_slot_num);
++      PRINT_STRING_BG(line, selected == 0 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 75);
++      PRINT_STRING_BG("Guardar estado", selected == 1 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 105);
++      PRINT_STRING_BG("Cargar estado", selected == 2 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 135);
++      PRINT_STRING_BG("SELECT + R: cargar", COLOR_HELP_TEXT, COLOR_BG, 12, 165);
++      PRINT_STRING_BG("SELECT + L: guardar", COLOR_HELP_TEXT, COLOR_BG, 12, 180);
++    }
++    else
++    {
++      PRINT_STRING_BG("Mapeado de botones", COLOR_ACTIVE_ITEM, COLOR_BG, 12, 45);
++      for(u32 i = 0; i < 8; i++)
++      {
++        sprintf(line, "%s: %s", button_names[i], mapping_name(gamepad_config_map[button_indexes[i]]));
++        PRINT_STRING_BG(line, selected == i ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 60 + i * 15);
++      }
++      sprintf(line, "Cruceta: %s", g_game_config.allocate_sensor == 3 ? "No" : "Si");
++      PRINT_STRING_BG(line, selected == 8 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 180);
++      sprintf(line, "Analogico: %s", g_gpsp_config.enable_analog ? "Si" : "No");
++      PRINT_STRING_BG(line, selected == 9 ? COLOR_ACTIVE_ITEM : COLOR_INACTIVE_ITEM, COLOR_BG, 12, 195);
++      PRINT_STRING_BG("Analogico y cruceta: direcciones", COLOR_HELP_TEXT, COLOR_BG, 12, 215);
++    }
++    PRINT_STRING_BG("Arriba/abajo: elegir   Izq/der: cambiar", COLOR_HELP_TEXT, COLOR_BG, 12, 235);
++    PRINT_STRING_BG("Start, Select o cuadrado: volver", COLOR_HELP_TEXT, COLOR_BG, 12, 250);
++    flip_screen();
++    sceCtrlPeekBufferPositive(&ctrl_data, 1);
++    {
++      u32 buttons = ctrl_data.Buttons;
++      u32 analog_sensitivity = 92 - (g_gpsp_config.analog_sensitivity_level * 4);
++      u32 inv_analog_sensitivity = 256 - analog_sensitivity;
++      if(g_game_config.allocate_sensor == 3)
++        buttons &= ~(PSP_CTRL_UP | PSP_CTRL_DOWN | PSP_CTRL_LEFT | PSP_CTRL_RIGHT);
++      if(g_gpsp_config.enable_analog && !(buttons & PSP_CTRL_HOLD))
++      {
++        if(ctrl_data.Lx < analog_sensitivity) buttons |= PSP_CTRL_LEFT;
++        if(ctrl_data.Lx > inv_analog_sensitivity) buttons |= PSP_CTRL_RIGHT;
++        if(ctrl_data.Ly < analog_sensitivity) buttons |= PSP_CTRL_UP;
++        if(ctrl_data.Ly > inv_analog_sensitivity) buttons |= PSP_CTRL_DOWN;
++      }
++      u32 pressed = buttons & ~previous_buttons;
++      previous_buttons = buttons;
++      u32 count = tab == 0 ? 6 : tab == 1 ? 3 : 10;
++      if(pressed & PSP_CTRL_LTRIGGER)
++      {
++        tab = tab ? tab - 1 : 2;
++        selected = 0;
++      }
++      else if(pressed & PSP_CTRL_RTRIGGER)
++      {
++        tab = (tab + 1) % 3;
++        selected = 0;
++      }
++      else if(pressed & PSP_CTRL_UP) selected = selected ? selected - 1 : count - 1;
++      else if(pressed & PSP_CTRL_DOWN) selected = (selected + 1) % count;
++      else if(pressed & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT))
++      {
++        s32 direction = (pressed & PSP_CTRL_LEFT) ? -1 : 1;
++        if(tab == 0)
++        {
++          switch(selected)
++          {
++            case 0: g_gpsp_config.screen_ratio = (g_gpsp_config.screen_ratio + 2 + direction) % 2; break;
++            case 1: g_game_config.frameskip_type = (g_game_config.frameskip_type + 3 + direction) % 3; break;
++            case 2: g_game_config.frameskip_value = (g_game_config.frameskip_value + 10 + direction) % 10; break;
++            case 3: g_gpsp_config.screen_filter = (g_gpsp_config.screen_filter + 2 + direction) % 2; break;
++            case 4: g_game_config.clock_speed_number = (g_game_config.clock_speed_number + 10 + direction) % 10; set_cpu_clock(g_game_config.clock_speed_number); break;
++            case 5: g_synchronize_flag ^= 1; break;
++          }
++        }
++        else if(tab == 1 && selected == 0)
++          g_savestate_slot_num = (g_savestate_slot_num + 10 + direction) % 10;
++        else if(tab == 2 && selected < 8)
++        {
++          u32 index = button_indexes[selected];
++          u32 value = gamepad_config_map[index];
++          u32 found = 0;
++          for(u32 i = 0; i < 8; i++) if(map_values[i] == value) found = i;
++          gamepad_config_map[index] = map_values[(found + 8 + direction) % 8];
++          g_game_config.use_default_gamepad_map = NO;
++          enforce_direction_mapping();
++        }
++        else if(tab == 2 && selected == 8)
++          g_game_config.allocate_sensor = g_game_config.allocate_sensor == 3 ? 2 : 3;
++        else if(tab == 2 && selected == 9)
++          g_gpsp_config.enable_analog ^= 1;
++      }
++      else if(tab == 1 && (pressed & (PSP_CTRL_CROSS | PSP_CTRL_CIRCLE)))
++      {
++        char filename[MAX_FILE];
++        get_savestate_filename_noshot(g_savestate_slot_num, filename);
++        if(selected == 1) save_state_quick(filename, original_screen, g_savestate_slot_num);
++        if(selected == 2 && load_state_quick(filename, g_savestate_slot_num) == 1) { result = 1; running = 0; }
++      }
++      else if(pressed & (PSP_CTRL_START | PSP_CTRL_SELECT | PSP_CTRL_SQUARE | PSP_CTRL_CROSS | PSP_CTRL_CIRCLE))
++        running = 0;
++    }
++    sceKernelDelayThread(20000);
++  }
++  save_config_file();
++  save_game_config_file();
++  button_up_wait();
++  clear_screen(0);
++  flip_screen();
++  video_resolution(FRAME_GAME);
++  set_cpu_clock(g_game_config.clock_speed_number);
++  pause_sound(0);
++  real_frame_count = 0;
++  virtual_frame_count = 0;
++  return result;
++}
++
++void bundle_loading_screen(void)
++{
++  FILE *credit_file;
++  u16 *credit_image;
++
++  clear_screen(COLOR_BG);
++  credit_file = fopen("credits.raw", "rb");
++  credit_image = malloc(480 * 272 * sizeof(u16));
++  if(credit_file && credit_image && fread(credit_image, sizeof(u16), 480 * 272, credit_file) == 480 * 272)
++  {
++    blit_to_screen(credit_image, 480, 272, 0, 0);
++    fclose(credit_file);
++    free(credit_image);
++    flip_screen();
++    return;
++  }
++  if(credit_file) fclose(credit_file);
++  if(credit_image) free(credit_image);
++  PRINT_STRING_BG("================================", COLOR_HELP_TEXT, COLOR_BG, 80, 43);
++  PRINT_STRING_BG("G B A   t o   P S P", COLOR_ACTIVE_ITEM, COLOR_BG, 145, 70);
++  PRINT_STRING_BG("Tu biblioteca GBA en PSP", COLOR_INACTIVE_ITEM, COLOR_BG, 135, 100);
++  PRINT_STRING_BG("gpSP Kai  +  PSPDev", COLOR_HELP_TEXT, COLOR_BG, 150, 125);
++  PRINT_STRING_BG("Cargando tu aventura...", COLOR_ACTIVE_ITEM, COLOR_BG, 135, 165);
++  PRINT_STRING_BG("================================", COLOR_HELP_TEXT, COLOR_BG, 80, 198);
++  PRINT_STRING_BG("Hecho por Juanpa", COLOR_HELP_TEXT, COLOR_BG, 175, 230);
++  flip_screen();
++}
++
+ void init_gpsp_config()
+ {
+   int temp;
+   g_gpsp_config.screen_mode = scaled_aspect;
+   g_gpsp_config.screen_scale = 100;
+-  g_gpsp_config.screen_filter = filter_bilinear;
+-  g_gpsp_config.screen_ratio = R4_3;
++  g_gpsp_config.screen_filter = filter_nearest;
++  g_gpsp_config.screen_ratio = R16_9;
+   g_gpsp_config.screen_interlace = PROGRESSIVE;
+   g_gpsp_config.enable_audio = YES;
+   g_gpsp_config.enable_analog = YES;
+@@ -913,7 +1132,7 @@ u32 menu(u16 *original_screen)
+   MENU_OPTION_TYPE *display_option;
+   u32 current_option_num;
+ 
+-  auto void choose_menu();
++  auto void choose_menu(MENU_TYPE *new_menu);
+   auto void menu_exit();
+   auto void menu_quit();
+   auto void menu_load();
+@@ -1709,7 +1928,7 @@ void button_up_wait()
+   SceCtrlData ctrl_data;
+   sceKernelDelayThread(10);
+ 
+-  while(sceCtrlPeekBufferPositive(&ctrl_data, 1), (((g_use_home == 1) ? (ctrl_data.Buttons | readHomeButton()) : (ctrl_data.Buttons)) & 0x1F3F9) != 0)
++  while(sceCtrlPeekBufferPositive(&ctrl_data, 1), (ctrl_data.Buttons & 0x1F3F9) != 0)
+   {
+     sceKernelDelayThread(10);
+   }
+@@ -1945,10 +2164,14 @@ u32 load_font()
+ 
+ void get_savestate_filename_noshot(u32 slot, char *name_buffer)
+ {
++#ifdef G2PS_BUNDLE
++  sprintf(name_buffer, "state_%d.svs", (int)slot);
++#else
+   char savestate_ext[16];
+ 
+   sprintf(savestate_ext, "_%d.svs", (int)slot);
+   change_ext(gamepak_filename, name_buffer, savestate_ext);
++#endif
+ }
+ 
+ /*--------------------------------------------------------
+@@ -2084,7 +2307,7 @@ static void get_savestate_snapshot(char *savestate_filename, u32 slot_num)
+         sceRtcSetTick(&current_time, &local_time);
+         wday = sceRtcGetDayOfWeek(current_time.year, current_time.month, current_time.day);
+         get_timestamp_string(savestate_timestamp_string, MSG_STATE_MENU_DATE_FMT_0, current_time.year, current_time.month, current_time.day,
+-            wday, current_time.hour, current_time.minutes, current_time.seconds, 0);
++            wday, current_time.hour, current_time.minute, current_time.second, 0);
+ 
+         savestate_timestamp_string[40] = 0;
+ 
+@@ -2102,10 +2325,14 @@ static void get_savestate_snapshot(char *savestate_filename, u32 slot_num)
+ 
+ static void get_savestate_filename(u32 slot, char *name_buffer)
+ {
++#ifdef G2PS_BUNDLE
++  get_savestate_filename_noshot(slot, name_buffer);
++#else
+   char savestate_ext[16];
+ 
+   sprintf(savestate_ext, "_%d.svs", (int)slot);
+   change_ext(gamepak_filename, name_buffer, savestate_ext);
++#endif
+ 
+   get_savestate_snapshot(name_buffer, g_savestate_slot_num);
+ }
+@@ -2159,7 +2386,7 @@ static void print_status(u32 mode)
+   int wday = sceRtcGetDayOfWeek(current_time.year, current_time.month , current_time.day);
+ 
+   get_timestamp_string(print_buffer_1, MSG_MENU_DATE_FMT_0, current_time.year, current_time.month , current_time.day, wday,
+-    current_time.hour, current_time.minutes, current_time.seconds, 0);
++    current_time.hour, current_time.minute, current_time.second, 0);
+   sprintf(print_buffer_2,"%s%s", msg[MSG_MENU_DATE], print_buffer_1);
+   PRINT_STRING_BG(print_buffer_2, COLOR_HELP_TEXT, COLOR_BG, 0, 0);
+ 
+@@ -2222,7 +2449,7 @@ static void save_ss_bmp(u16 *image)
+   change_ext(gamepak_filename, ss_filename, "_");
+ 
+   get_timestamp_string(timestamp, MSG_SS_FMT_0, current_time.year, current_time.month , current_time.day, 7,
+-    current_time.hour, current_time.minutes, current_time.seconds, current_time.microseconds);
++    current_time.hour, current_time.minute, current_time.second, current_time.microsecond);
+ 
+   if (g_default_ss_dir != NULL) {
+     sprintf(save_ss_path, "%s/%s%s.bmp", g_default_ss_dir, ss_filename, timestamp);
+diff --git a/src/gui.h b/src/gui.h
+index 89f009b..e634e85 100644
+--- a/src/gui.h
++++ b/src/gui.h
+@@ -92,6 +92,10 @@ s32 save_game_config_file();
+ s32 save_config_file();
+ 
+ u32 menu(u16 *original_screen);
++u32 quick_settings_menu(u16 *original_screen);
++void bundle_loading_screen(void);
++u32 load_state_quick(char *savestate_filename, u32 slot_num);
++u32 save_state_quick(char *savestate_filename, u16 *screen_capture, u32 slot_num);
+ 
+ u32 load_dircfg(char *file_name);
+ u32 load_fontcfg(char *file_name);
+diff --git a/src/input.c b/src/input.c
+index 39cde40..1d13fea 100644
+--- a/src/input.c
++++ b/src/input.c
+@@ -84,7 +84,6 @@ static u32 button_cross;
+ gui_action_type get_gui_input()
+ {
+   SceCtrlData ctrl_data;
+-  unsigned int ctrl_buttons;
+   gui_action_type new_button = CURSOR_NONE;
+   u32 new_buttons;
+   u32 analog_sensitivity = 92 - (g_gpsp_config.analog_sensitivity_level * 4);
+@@ -96,25 +95,21 @@ gui_action_type get_gui_input()
+ //    quit(0);
+ 
+   sceCtrlPeekBufferPositive(&ctrl_data, 1);
+-  if (g_use_home == 1)
+-  {
+-    ctrl_buttons = readHomeButton();
+-    ctrl_data.Buttons |= ctrl_buttons;
+-  }
+-
++  if(g_game_config.allocate_sensor == 3)
++    ctrl_data.Buttons &= ~(PSP_CTRL_UP | PSP_CTRL_DOWN | PSP_CTRL_LEFT | PSP_CTRL_RIGHT);
+   if((g_gpsp_config.enable_analog) && !(ctrl_data.Buttons & PSP_CTRL_HOLD))
+   {
+     if(ctrl_data.Lx < analog_sensitivity)
+-      ctrl_data.Buttons = PSP_CTRL_LEFT;
++      ctrl_data.Buttons |= PSP_CTRL_LEFT;
+ 
+     if(ctrl_data.Lx > inv_analog_sensitivity)
+-      ctrl_data.Buttons = PSP_CTRL_RIGHT;
++      ctrl_data.Buttons |= PSP_CTRL_RIGHT;
+ 
+     if(ctrl_data.Ly < analog_sensitivity)
+-      ctrl_data.Buttons = PSP_CTRL_UP;
++      ctrl_data.Buttons |= PSP_CTRL_UP;
+ 
+     if(ctrl_data.Ly > inv_analog_sensitivity)
+-      ctrl_data.Buttons = PSP_CTRL_DOWN;
++      ctrl_data.Buttons |= PSP_CTRL_DOWN;
+   }
+ 
+   ctrl_data.Buttons &= PSP_ALL_BUTTON_MASK;
+@@ -257,7 +252,7 @@ u32 update_input()
+ {
+   SceCtrlData ctrl_data;
+   u32 buttons;
+-  u32 ctrl_buttons = 0;
++  static u32 shortcut_previous_buttons;
+   u32 non_repeat_buttons;
+   u32 button_id = 0;
+   u32 i;
+@@ -270,14 +265,50 @@ u32 update_input()
+ 
+   sceCtrlPeekBufferPositive(&ctrl_data, 1);
+ 
+-  if (g_use_home == 1)
+-    ctrl_buttons = readHomeButton();
++  buttons = ctrl_data.Buttons;
++  if(g_game_config.allocate_sensor == 3)
++    buttons &= ~(PSP_CTRL_UP | PSP_CTRL_DOWN | PSP_CTRL_LEFT | PSP_CTRL_RIGHT);
+ 
+-  buttons = ctrl_data.Buttons | ctrl_buttons;
++  if((buttons & (PSP_CTRL_SELECT | PSP_CTRL_START)) ==
++     (PSP_CTRL_SELECT | PSP_CTRL_START))
++  {
++    u16 *screen_copy = copy_screen();
++    u32 ret_val = quick_settings_menu(screen_copy);
++    free(screen_copy);
++    last_buttons = 0;
++    return ret_val;
++  }
++
++  {
++    u32 shortcut_pressed = buttons & ~shortcut_previous_buttons;
++    shortcut_previous_buttons = buttons;
++    if((buttons & (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER)) ==
++       (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER) &&
++       (shortcut_pressed & (PSP_CTRL_SELECT | PSP_CTRL_RTRIGGER)))
++    {
++      char filename[MAX_FILE];
++      get_savestate_filename_noshot(g_savestate_slot_num, filename);
++      if(load_state_quick(filename, g_savestate_slot_num) == 1)
++        return 1;
++      pause_sound(0);
++      return 0;
++    }
++    if((buttons & (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER)) ==
++       (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER) &&
++       (shortcut_pressed & (PSP_CTRL_SELECT | PSP_CTRL_LTRIGGER)))
++    {
++      char filename[MAX_FILE];
++      u16 *screen = copy_screen();
++      get_savestate_filename_noshot(g_savestate_slot_num, filename);
++      save_state_quick(filename, screen, g_savestate_slot_num);
++      free(screen);
++      return 0;
++    }
++  }
+ 
+   if((g_gpsp_config.enable_analog) && !(buttons & PSP_CTRL_HOLD))
+   {
+-    if(g_game_config.allocate_sensor == NO)
++    if(g_game_config.allocate_sensor != 1)
+     {
+       if(ctrl_data.Lx < analog_sensitivity)
+         buttons |= PSP_CTRL_ANALOG_LEFT;
+@@ -307,17 +338,11 @@ u32 update_input()
+     if(non_repeat_buttons & button_psp_mask_to_config[i])
+       button_id = gamepad_config_map[i];
+     // HOMEが押されたらMENUに移行
+-    if (buttons & PSP_CTRL_HOME) button_id = BUTTON_ID_MENU;
+-
+     switch(button_id)
+     {
+       case BUTTON_ID_MENU:
+       {
+-        u16 *screen_copy = copy_screen();
+-        u32 ret_val = menu(screen_copy);
+-        free(screen_copy);
+-
+-        return ret_val;
++        break;
+       }
+ 
+       case BUTTON_ID_LOADSTATE:
+diff --git a/src/main.c b/src/main.c
+index 99c9a36..c9ac1d5 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -28,7 +28,7 @@ PSP_MODULE_INFO("gpSP", PSP_MODULE_USER, VERSION_MAJOR, VERSION_MINOR);
+ PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER|PSP_THREAD_ATTR_VFPU);
+ PSP_MAIN_THREAD_PRIORITY(0x11);
+ PSP_MAIN_THREAD_STACK_SIZE_KB(640);
+-PSP_HEAP_SIZE_MAX();
++PSP_HEAP_SIZE_KB(-1);
+ 
+ /******************************************************************************
+  * グローバル変数の定義
+@@ -316,6 +316,9 @@ int main(int argc, char *argv[])
+ {
+   char load_filename[MAX_FILE];
+   char filename[MAX_FILE];
++#ifdef G2PS_BUNDLE
++  extern int g2ps_extract(void);
++#endif
+ 
+   sceDisplaySetMode(0, PSP_SCREEN_WIDTH, PSP_SCREEN_HEIGHT);
+   pspDebugScreenInit();
+@@ -324,6 +327,16 @@ int main(int argc, char *argv[])
+   getcwd(main_path, MAX_FILE);
+   chdir(main_path);
+ 
++#ifdef G2PS_BUNDLE
++  if(g2ps_extract() != 0)
++  {
++    pspDebugScreenPrintf("Cannot unpack this GBA game.\n");
++    sceKernelDelayThread(5000000);
++    sceKernelExitGame();
++    return 1;
++  }
++#endif
++
+ #ifdef USE_DEBUG
+   // デバッグ出力ファイルのオープン
+   g_dbg_file = fopen(DBG_FILE_NAME, "awb");
+@@ -332,21 +345,34 @@ int main(int argc, char *argv[])
+ 
+   // 設定ファイルの読込み
+   load_config_file();
++  g_gpsp_config.language = PSP_SYSTEMPARAM_LANGUAGE_ENGLISH;
+ 
+   psp_model = get_model();
+-  g_use_home = 1;
+-
+-  // HOMEボタンを読取り可能にする
+-  if(pspSdkLoadStartModule("homehook.prx", PSP_MEMORY_PARTITION_KERNEL) < 0)
+-    g_use_home = 0;
+-
+-  // PSP-2000(CFW3.71)なら、外部出力用のモジュールを読込む
++  g_use_home = 0;
++  {
++    FILE *module_file = fopen("homehook.prx", "rb");
++    if(module_file)
++    {
++      fclose(module_file);
++      if(pspSdkLoadStartModule("homehook.prx", PSP_MEMORY_PARTITION_KERNEL) >= 0)
++      {
++        g_use_home = 1;
++        g_gpsp_config.enable_home = YES;
++      }
++    }
++  }
+   if(psp_model == PSP_2000)
+   {
+-    if(pspSdkLoadStartModule("dvemgr.prx", PSP_MEMORY_PARTITION_KERNEL) < 0)
+-      error_msg("Error in load/start TV OUT module.\n");
++    FILE *module_file = fopen("dvemgr.prx", "rb");
++    if(module_file)
++    {
++      fclose(module_file);
++      pspSdkLoadStartModule("dvemgr.prx", PSP_MEMORY_PARTITION_KERNEL);
++    }
+   }
+ 
++  // HOMEボタンを読取り可能にする
++  // PSP-2000(CFW3.71)なら、外部出力用のモジュールを読込む
+ //  quit_flag = 0;
+   power_flag = 0;
+   SetupCallbacks();
+@@ -449,11 +475,23 @@ int main(int argc, char *argv[])
+ 
+   show_progress(msg[MSG_INIT_END]);
+ 
++#ifdef G2PS_BUNDLE
++  if(1)
++#else
+   if(argc > 1)
++#endif
+   {
++#ifdef G2PS_BUNDLE
++    if(load_gamepak("GBA/ROM/game.gba") == -1)
++#else
+     if(load_gamepak((char *)argv[1]) == -1)
++#endif
+     {
+-      printf("Failed to load gamepak %s, exiting.\n", load_filename);
++#ifdef G2PS_BUNDLE
++      printf("Failed to load gamepak GBA/ROM/game.gba, exiting.\n");
++#else
++      printf("Failed to load gamepak %s, exiting.\n", argv[1]);
++#endif
+       quit(1);
+     }
+ 
+@@ -641,8 +679,7 @@ u32 update_gba()
+ 
+           update_gbc_sound(cpu_ticks);
+ 
+-          if(g_game_config.update_backup_flag == 1)
+-            update_backup();
++          update_backup();
+ 
+           process_cheats();
+ 
+diff --git a/src/memory.c b/src/memory.c
+index 7420d4c..dfbdc90 100644
+--- a/src/memory.c
++++ b/src/memory.c
+@@ -24,6 +24,7 @@
+ #define SAVESTATE_SIZE_OLD 506947
+ 
+ const char g_state_str[4] = "SVS";
++/* The state layout is compatible with gpSP kai's established format. */
+ const u32 g_state_ver = 0x00010000;
+ 
+ // TODO:PSP-1000はフレームバッファは256KBあれば足りるので、VRAMを使用する
+@@ -231,7 +232,7 @@ u32 backup_update = 0;
+ 
+ // Write out backup file this many cycles after the most recent
+ // backup write.
+-const u32 write_backup_delay = 10;
++const u32 write_backup_delay = 1;
+ 
+ typedef enum
+ {
+@@ -1989,8 +1990,8 @@ void write_cart_io(u32 address, u32 value)
+                       rtc_data[2] = encode_bcd(current_time.day);
+                       rtc_data[3] = encode_bcd(day_of_week);
+                       rtc_data[4] = encode_bcd(current_time.hour);
+-                      rtc_data[5] = encode_bcd(current_time.minutes);
+-                      rtc_data[6] = encode_bcd(current_time.seconds);
++                      rtc_data[5] = encode_bcd(current_time.minute);
++                      rtc_data[6] = encode_bcd(current_time.second);
+                       break;
+                     }
+ 
+@@ -2004,8 +2005,8 @@ void write_cart_io(u32 address, u32 value)
+                       rtc_state = RTC_OUTPUT_DATA;
+                       rtc_data_bytes = 3;
+                       rtc_data[0] = encode_bcd(current_time.hour);
+-                      rtc_data[1] = encode_bcd(current_time.minutes);
+-                      rtc_data[2] = encode_bcd(current_time.seconds);
++                      rtc_data[1] = encode_bcd(current_time.minute);
++                      rtc_data[2] = encode_bcd(current_time.second);
+                       break;
+                     }
+                   }
+@@ -2257,6 +2258,9 @@ u32 load_backup(char *name)
+   char backup_path[MAX_PATH];
+   FILE_ID backup_file;
+ 
++ #ifdef G2PS_BUNDLE
++  sprintf(backup_path, "GBA/SAV/%s", name);
++ #else
+   if (g_default_save_dir[0] != '\0') {
+     sprintf(backup_path, "%s/%s", g_default_save_dir, name);
+   }
+@@ -2264,6 +2268,7 @@ u32 load_backup(char *name)
+   {
+     strcpy(backup_path, name);
+   }
++ #endif
+ 
+   FILE_OPEN(backup_file, backup_path, READ);
+ 
+@@ -2321,6 +2326,11 @@ u32 save_backup(char *name)
+ 
+   if(backup_type != BACKUP_NONE)
+   {
++ #ifdef G2PS_BUNDLE
++    sceIoMkdir("GBA", 0777);
++    sceIoMkdir("GBA/SAV", 0777);
++    sprintf(backup_path, "GBA/SAV/%s", name);
++ #else
+     if (g_default_save_dir[0] != '\0') {
+       sprintf(backup_path, "%s/%s", g_default_save_dir, name);
+     }
+@@ -2328,6 +2338,7 @@ u32 save_backup(char *name)
+     {
+       strcpy(backup_path, name);
+     }
++#endif
+ 
+     FILE_OPEN(backup_file, backup_path, WRITE);
+ 
+@@ -2374,13 +2385,16 @@ u32 save_backup(char *name)
+ 
+ void update_backup()
+ {
+-  if(backup_update != (write_backup_delay + 1))
+-    backup_update--;
++  if(backup_update == 0 || backup_update == (write_backup_delay + 1))
++    return;
+ 
++  backup_update--;
+   if(backup_update == 0)
+   {
+-    save_backup(backup_filename);
+-    backup_update = write_backup_delay + 1;
++    if(save_backup(backup_filename))
++      backup_update = write_backup_delay + 1;
++    else
++      backup_update = 1;
+   }
+ }
+ 
+@@ -2607,6 +2621,12 @@ s32 load_gamepak(char *name)
+ 
+   gamepak_file_large = -1;
+ 
++#ifdef G2PS_BUNDLE
++  /* The bundle has one known raw ROM.  Keep the branded extraction screen on
++     display instead of replacing it with gpSP's generic "Load ROM" dialog. */
++  bundle_loading_screen();
++  file_size = load_gamepak_raw(name);
++#else
+   if(!strcasecmp(dot_position, ".zip"))
+   {
+     // プログレスバーの表示
+@@ -2622,6 +2642,7 @@ s32 load_gamepak(char *name)
+     file_size = load_gamepak_raw(name);
+   }
+   update_progress();
++#endif
+ 
+   if(file_size != -1)
+   {
+@@ -2629,10 +2650,16 @@ s32 load_gamepak(char *name)
+ 
+     strcpy(gamepak_filename, name);
+ //    strncpy(backup_filename, name, MAX_FILE);
++#ifdef G2PS_BUNDLE
++    strcpy(backup_filename, "game.sav");
++#else
+     change_ext(gamepak_filename, backup_filename, ".sav");
++#endif
+ 
+     load_backup(backup_filename);
++#ifndef G2PS_BUNDLE
+     update_progress();
++#endif
+ 
+     memcpy(gamepak_title, gamepak_rom + 0xA0, 12);
+     memcpy(gamepak_code, gamepak_rom + 0xAC, 4);
+@@ -2650,15 +2677,27 @@ s32 load_gamepak(char *name)
+     mem_save_flag = 0;
+ 
+     load_game_config(gamepak_title, gamepak_code, gamepak_maker);
++    if(!strcasecmp(gamepak_title, "GBAZELDA MC") &&
++       !strcasecmp(gamepak_code, "BZMP") && !strcasecmp(gamepak_maker, "01"))
++      bios_rom[0x39] = 0xC0;
++#ifndef G2PS_BUNDLE
+     update_progress();
++#endif
+     load_game_config_file();
++    g_game_config.update_backup_flag = YES;
++    if(g_game_config.allocate_sensor < 2)
++      g_game_config.allocate_sensor = 2;
++#ifndef G2PS_BUNDLE
+     update_progress();
++#endif
+ 
+     change_ext(gamepak_filename, cheats_filename, ".cht");
+     add_cheats(cheats_filename);
++#ifndef G2PS_BUNDLE
+     update_progress();
+ 
+     show_progress("Load ROM OK.");  // TODO
++#endif
+ 
+     return 0;
+   }
+@@ -3691,7 +3730,7 @@ memory_savestate_body(GET_SIZE, ver);
+     0 ロード失敗
+     1 ロード成功
+ --------------------------------------------------------*/
+-u32 load_state(char *savestate_filename, u32 slot_num)
++static u32 load_state_internal(char *savestate_filename, u32 slot_num, u32 ask_confirmation)
+ {
+   char savestate_path[MAX_PATH];
+   FILE_ID savestate_file;
+@@ -3701,12 +3740,15 @@ u32 load_state(char *savestate_filename, u32 slot_num)
+   char buf[256];
+   u32 ver;
+ 
+-  ver = 0x00010000;
++  ver = g_state_ver;
+   pause_sound(1);
+ 
+   sprintf(buf,"Load State No.%d.", (int)slot_num);
+-  if(yesno_dialog(buf) == 1)
++  if(ask_confirmation && yesno_dialog(buf) == 1)
++  {
++    pause_sound(0);
+     return 0;
++  }
+ 
+   init_progress(9, msg[MSG_LOAD_STATE]);
+ 
+@@ -3724,6 +3766,12 @@ u32 load_state(char *savestate_filename, u32 slot_num)
+     if(FILE_CHECK_VALID(savestate_file))
+     {
+       file_size = file_length(savestate_path);
++      if(file_size < SAVESTATE_SIZE || file_size > sizeof(savestate_write_buffer))
++      {
++        FILE_CLOSE(savestate_file);
++        pause_sound(0);
++        return 0;
++      }
+       FILE_READ(savestate_file, savestate_write_buffer, file_size);
+       FILE_CLOSE(savestate_file);
+     }
+@@ -3742,11 +3790,19 @@ u32 load_state(char *savestate_filename, u32 slot_num)
+   {
+     g_state_buffer_ptr += 4;
+     FILE_READ_MEM_VARIABLE(g_state_buffer_ptr, ver);
++    /* 0x00010001 was emitted by earlier bundled builds but has the same
++       serialized layout. Keep those states usable. */
++    if(ver != g_state_ver && ver != 0x00010001)
++    {
++      pause_sound(0);
++      return 0;
++    }
+   }
+   else
+   {
+     // 旧バージョンチェック
+-    ver = 0;
++    pause_sound(0);
++    return 0;
+     u32 lp = 255;
+     while(savestate_write_buffer[SAVESTATE_SIZE - lp] == 0)
+     {
+@@ -3788,7 +3844,7 @@ u32 load_state(char *savestate_filename, u32 slot_num)
+       {
+         reset_gba();
+         // Okay, so this takes a while, but for now it works.
+-        load_state(savestate_filename, g_savestate_slot_num);
++        load_state_internal(savestate_filename, g_savestate_slot_num, 0);
+       }
+       else
+       {
+@@ -3816,6 +3872,16 @@ u32 load_state(char *savestate_filename, u32 slot_num)
+   return 1;
+ }
+ 
++u32 load_state(char *savestate_filename, u32 slot_num)
++{
++  return load_state_internal(savestate_filename, slot_num, 1);
++}
++
++u32 load_state_quick(char *savestate_filename, u32 slot_num)
++{
++  return load_state_internal(savestate_filename, slot_num, 0);
++}
++
+ /*--------------------------------------------------------
+   ステートセーブ
+   input
+@@ -3826,7 +3892,7 @@ u32 load_state(char *savestate_filename, u32 slot_num)
+     0 セーブ失敗
+     1 セーブ成功
+ --------------------------------------------------------*/
+-u32 save_state(char *savestate_filename, u16 *screen_capture, u32 slot_num)
++static u32 save_state_internal(char *savestate_filename, u16 *screen_capture, u32 slot_num, u32 ask_confirmation)
+ {
+   char savestate_path[MAX_PATH];
+   FILE_ID savestate_file;
+@@ -3835,8 +3901,11 @@ u32 save_state(char *savestate_filename, u16 *screen_capture, u32 slot_num)
+   pause_sound(1);
+ 
+   sprintf(buf,"Save State No.%d.", (int)slot_num);
+-  if(yesno_dialog(buf) == 1)
++  if(ask_confirmation && yesno_dialog(buf) == 1)
++  {
++    pause_sound(0);
+     return 0;
++  }
+ 
+   if (g_default_save_dir[0] != '\0') {
+     sprintf(savestate_path, "%s/%s", g_default_save_dir, savestate_filename);
+@@ -3867,7 +3936,7 @@ u32 save_state(char *savestate_filename, u16 *screen_capture, u32 slot_num)
+   FILE_WRITE_MEM_VARIABLE(g_state_buffer_ptr, current_time);
+   update_progress();
+ 
+-  savestate_block(write_mem, 0x00010000);
++  savestate_block(write_mem, g_state_ver);
+ 
+   // 実際のファイル書込
+   if (slot_num != MEM_STATE_NUM)
+@@ -3875,9 +3944,19 @@ u32 save_state(char *savestate_filename, u16 *screen_capture, u32 slot_num)
+     FILE_OPEN(savestate_file, savestate_path, WRITE);
+     if(FILE_CHECK_VALID(savestate_file))
+     {
+-      FILE_WRITE(savestate_file, savestate_write_buffer, sizeof(savestate_write_buffer));
++      if(FILE_WRITE(savestate_file, savestate_write_buffer, sizeof(savestate_write_buffer)) != sizeof(savestate_write_buffer))
++      {
++        FILE_CLOSE(savestate_file);
++        pause_sound(0);
++        return 0;
++      }
+       FILE_CLOSE(savestate_file);
+     }
++    else
++    {
++      pause_sound(0);
++      return 0;
++    }
+   }
+ 
+   mem_save_flag = 1;
+@@ -3890,6 +3969,16 @@ u32 save_state(char *savestate_filename, u16 *screen_capture, u32 slot_num)
+   return 1;
+ }
+ 
++u32 save_state(char *savestate_filename, u16 *screen_capture, u32 slot_num)
++{
++  return save_state_internal(savestate_filename, screen_capture, slot_num, 1);
++}
++
++u32 save_state_quick(char *savestate_filename, u16 *screen_capture, u32 slot_num)
++{
++  return save_state_internal(savestate_filename, screen_capture, slot_num, 0);
++}
++
+ u32 get_sio_mode(u16 io1, u16 io2)
+ {
+   if(!(io2 & 0x8000))
+diff --git a/src/mips_stub.S b/src/mips_stub.S
+index 0e36473..9dcb6d2 100644
+--- a/src/mips_stub.S
++++ b/src/mips_stub.S
+@@ -2000,7 +2000,7 @@ execute_load_bios_u32a:
+   load_u32 bios_read_protect
+ 
+ 2:
+-  open_load32_a
++  open_load32_a patch_load_u32a
+   nop
+ 
+ execute_load_ewram_u32a:
+diff --git a/src/unicode.c b/src/unicode.c
+index 40b67ec..cd2efad 100644
+--- a/src/unicode.c
++++ b/src/unicode.c
+@@ -1808,8 +1808,15 @@ int sjis_to_utf16le(const void *sjis_text, void *buf)
+ int sjis_to_utf16be(const void *sjis_text, void *buf)
+ {
+ 	int len = sjis_to_utf16le(sjis_text, buf);
++	unsigned char *bytes = (unsigned char *)buf;
++	int i;
+ 
+-	swab((unsigned char *)buf, (unsigned char *)buf, len);
++	for(i = 0; i < len * 2; i += 2)
++	{
++		unsigned char value = bytes[i];
++		bytes[i] = bytes[i + 1];
++		bytes[i + 1] = value;
++	}
+ 
+ 	return len;
+ }
+

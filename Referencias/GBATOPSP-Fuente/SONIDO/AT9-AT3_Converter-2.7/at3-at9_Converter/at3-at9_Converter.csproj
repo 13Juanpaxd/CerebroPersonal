@@ -1,0 +1,213 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="12.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{8155CFBC-F87A-415F-9FC4-8C4E63F3D394}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <RootNamespace>at3_at9_Converter</RootNamespace>
+    <AssemblyName>AT9-AT3_Converter</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <TargetFrameworkProfile />
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Deterministic>false</Deterministic>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Deterministic>false</Deterministic>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="NAudio, Version=1.4.0.0, Culture=neutral, processorArchitecture=x86">
+      <SpecificVersion>False</SpecificVersion>
+      <HintPath>NAUDIO\NAudio.dll</HintPath>
+    </Reference>
+    <Reference Include="NAudio.WindowsMediaFormat">
+      <HintPath>NAUDIO\NAudio.WindowsMediaFormat.dll</HintPath>
+    </Reference>
+    <Reference Include="Newtonsoft.Json, Version=13.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed, processorArchitecture=MSIL">
+      <HintPath>..\packages\Newtonsoft.Json.13.0.4\lib\net45\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Deployment" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="VGAudio, Version=2.2.1.0, Culture=neutral, processorArchitecture=MSIL">
+      <HintPath>..\packages\VGAudio.2.2.1\lib\net45\VGAudio.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="AudioPlayerService.cs" />
+    <Compile Include="At3Controller.cs" />
+    <Compile Include="At9Controller.cs" />
+    <Compile Include="At9Player.cs" />
+    <Compile Include="ConversionModels.cs" />
+    <Compile Include="ConversionService.cs" />
+    <Compile Include="CustomizedToolTip.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="CustomToolTip.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="FormChooser.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="FormChooser.Designer.cs">
+      <DependentUpon>FormChooser.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Ps3BitrateInfo.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Ps3BitrateInfo.Designer.cs">
+      <DependentUpon>Ps3BitrateInfo.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Ps4BitrateInfo.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Ps4BitrateInfo.Designer.cs">
+      <DependentUpon>Ps4BitrateInfo.cs</DependentUpon>
+    </Compile>
+    <Compile Include="PspBitrateInfo.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="PspBitrateInfo.Designer.cs">
+      <DependentUpon>PspBitrateInfo.cs</DependentUpon>
+    </Compile>
+    <Compile Include="PsvitaBitrateInfo.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="PsvitaBitrateInfo.Designer.cs">
+      <DependentUpon>PsvitaBitrateInfo.cs</DependentUpon>
+    </Compile>
+    <Compile Include="MainForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="MainForm.Designer.cs">
+      <DependentUpon>MainForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Program.cs" />
+    <Compile Include="DialogService.cs" />
+    <Compile Include="LanguageService.cs" />
+    <Compile Include="ToolOptionsDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Properties\AssemblyInfo.cs" />
+    <EmbeddedResource Include="FormChooser.resx">
+      <DependentUpon>FormChooser.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Ps3BitrateInfo.resx">
+      <DependentUpon>Ps3BitrateInfo.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Ps4BitrateInfo.resx">
+      <DependentUpon>Ps4BitrateInfo.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="PspBitrateInfo.resx">
+      <DependentUpon>PspBitrateInfo.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="PsvitaBitrateInfo.resx">
+      <DependentUpon>PsvitaBitrateInfo.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="MainForm.resx">
+      <DependentUpon>MainForm.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Properties\Resources.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <Compile Include="Properties\Resources.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Resources.resx</DependentUpon>
+      <DesignTime>True</DesignTime>
+    </Compile>
+    <None Include="packages.config" />
+    <None Include="Properties\Settings.settings">
+      <Generator>SettingsSingleFileGenerator</Generator>
+      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
+    </None>
+    <Compile Include="Properties\Settings.Designer.cs">
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Settings.settings</DependentUpon>
+      <DesignTimeSharedInput>True</DesignTimeSharedInput>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="App.config" />
+    <Content Include="ATRAC\msvcr71.dll">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="ATRAC\PS3_at3tool.exe">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="ATRAC\PS4_at9tool.exe">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="ATRAC\PSP_at3tool.exe">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="ATRAC\PSVita_at9tool.exe">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="LAME\lame.exe">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="LAME\lame_enc.dll">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="PLAYER\MiniPlayer.exe">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="icon.ico" />
+    <None Include="Resources\ps4_bitrate.png" />
+    <None Include="Resources\at9_bitrate.png" />
+    <None Include="Resources\psp_bitrate.png" />
+    <None Include="Resources\ps3_bitrate.png" />
+    <None Include="Resources\at3_Converter.png" />
+    <None Include="Resources\at9_Converter.png" />
+    <None Include="Resources\psvita_bitrate.png" />
+    <None Include="Resources\psp_ps3_bitrate.png" />
+    <None Include="Resources\info_bitrate.png" />
+    <None Include="Resources\Advanced.png" />
+    <None Include="Resources\Expert.png" />
+    <None Include="Resources\psvita.png" />
+    <None Include="Resources\ps4.png" />
+    <None Include="Resources\ps3.png" />
+    <None Include="Resources\psp.png" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
+       Other similar extension points exist, see Microsoft.Common.targets.
+  <Target Name="BeforeBuild">
+  </Target>
+  <Target Name="AfterBuild">
+  </Target>
+  -->
+</Project>

@@ -1,5 +1,8 @@
 # Cerebro PSP: continuidad de proyectos
 
+> Copia portable del codigo preparada el 7 de diciembre de 2026: [Codigo actual y traslado a otra PC](./Proyectos/MKDS-PSP/CONTINUAR-EN-OTRA-PC.md). Incluye fuentes modificadas, pruebas, licencias y regeneracion desde la ROM propia; no incluye ROM ni binarios del juego.
+
+
 > Última actualización: 3 de noviembre de 2026.  Este documento está pensado
 > para abrirse como bóveda de Obsidian y permitir que una sesión nueva retome
 > el trabajo sin depender del historial del chat.

@@ -1,0 +1,16 @@
+RUNTIME := upstream/runtime
+PSP_BUILD := build/psp-core
+GENERATED := build/generated
+TARGET = build/psp-game/mkds_native_diagnostic
+OBJS = $(wildcard $(PSP_BUILD)/*.o) \
+	$(wildcard $(GENERATED)/mkds/funcs_*.o) \
+	$(GENERATED)/mkds/tabla.o \
+	build/psp-base-modules/MKDS_CORE_EBOOT_exports.o
+EXTRA_TARGETS = $(PSP_EBOOT)
+CFLAGS = -D__PSP__ -O2 -G0 -std=c11 -fno-lto \
+	-I$(RUNTIME) -I$(GENERATED)/mkds -I$(PSPSDK)/include
+PSP_EBOOT_TITLE = MKDS Native Port - Diagnostic
+PSP_EBOOT = build/psp-game/EBOOT.PBP
+LIBS = -lpspgu
+PSPSDK = $(shell psp-config --pspsdk-path)
+include $(PSPSDK)/lib/build.mak

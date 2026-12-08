@@ -1,0 +1,27 @@
+# Private inputs and generated game code: never publish
+*.nds
+*.gba
+*.iso
+*.bin
+*.sav
+*.dsv
+*.ppm
+*.png
+*.PBP
+*.pbp
+*.prx
+*.elf
+*.o
+*.exe
+*.SFO
+*.log
+__pycache__/
+/build/
+/build-oz/
+/dist/
+/upstream/extraido/
+/upstream/generado/
+/upstream/build*/
+/references/
+/tools/
+.local-*

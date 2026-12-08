@@ -9,6 +9,9 @@ tags:
 status: en-progreso
 ---
 
+> Copia portable del codigo preparada el 7 de diciembre de 2026: [Codigo actual y traslado a otra PC](./Proyectos/MKDS-PSP/CONTINUAR-EN-OTRA-PC.md). Incluye fuentes modificadas, pruebas, licencias y regeneracion desde la ROM propia; no incluye ROM ni binarios del juego.
+
+
 # Mario Kart DS a PSP
 
 Actualización documental: **2 de diciembre de 2026**. Última preparación de código documentada: 28 de noviembre. Este documento resume la continuidad del proyecto; el [[Mario Kart DS a PSP - Historial|historial completo]] conserva las notas anteriores, incluidos diagnósticos posteriormente superados.

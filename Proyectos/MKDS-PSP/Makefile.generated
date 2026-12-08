@@ -1,0 +1,14 @@
+UPSTREAM := upstream
+SOURCES := $(wildcard $(UPSTREAM)/generado/*/*.c)
+BUILD_ROOT ?= build
+OBJECTS := $(patsubst $(UPSTREAM)/generado/%.c,$(BUILD_ROOT)/generated/%.o,$(SOURCES))
+CFLAGS := -Os -G0 -std=c11 -fno-lto -ffunction-sections -fdata-sections
+.PHONY: all runtime
+all: $(OBJECTS)
+runtime: $(BUILD_ROOT)/runtime-probe/cpu.o $(BUILD_ROOT)/runtime-probe/bios.o $(BUILD_ROOT)/runtime-probe/memoria.o
+$(BUILD_ROOT)/runtime-probe/%.o: $(UPSTREAM)/runtime/%.c $(UPSTREAM)/runtime/cpu.h $(UPSTREAM)/runtime/ds.h $(UPSTREAM)/runtime/video.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) -I$(UPSTREAM)/runtime -c $< -o $@
+$(BUILD_ROOT)/generated/%.o: $(UPSTREAM)/generado/%.c
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(if $(findstring /mkds7/,$<),-DCPU7,) $(if $(findstring /mkds_o,$<),-DMKDS_DYNAMIC_OVERLAY,) -I$(UPSTREAM)/runtime -I$(dir $<) -I$(UPSTREAM)/generado/mkds -c $< -o $@

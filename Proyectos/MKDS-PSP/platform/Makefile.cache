@@ -1,0 +1,10 @@
+TARGET = mkds_rom_cache_test
+OBJS = main_cache_test.o rom_reader.o
+CFLAGS = -O2 -G0 -Wall -Wextra -std=c11
+LDFLAGS = -fno-lto
+EXTRA_TARGETS = EBOOT.PBP
+PSP_EBOOT_TITLE = MKDS PSP - ROM Cache Stage 3
+PSPSDK = $(shell psp-config --pspsdk-path)
+include $(PSPSDK)/lib/build.mak
+main_cache_test.o: rom_reader.h
+rom_reader.o: rom_reader.h

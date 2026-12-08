@@ -1,0 +1,48 @@
+RUNTIME := upstream/runtime
+BUILD_ROOT ?= build/psp-core
+RUNTIME_SOURCES := cpu bios memoria ds hilos video gpu3d sonido main_mkds
+OBJECTS := $(RUNTIME_SOURCES:%=$(BUILD_ROOT)/%.o) $(BUILD_ROOT)/ventana_psp.o $(BUILD_ROOT)/input.o $(BUILD_ROOT)/presentation.o $(BUILD_ROOT)/rom_reader.o $(BUILD_ROOT)/psp_adapters.o $(BUILD_ROOT)/native_surround.o $(BUILD_ROOT)/native_surround_bridge.o $(BUILD_ROOT)/overlay_chunks.o
+CFLAGS := -D__PSP__ -O2 -G0 -std=c11 -fno-lto
+INCLUDES := -I$(RUNTIME) -I$(PSPSDK)/include
+
+.PHONY: all clean
+all: $(OBJECTS)
+
+$(BUILD_ROOT)/overlay_chunks.o: platform/overlay_chunks.c platform/overlay_chunks.h $(RUNTIME)/cpu.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/native_surround.o: platform/native_surround.c platform/native_surround.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/native_surround_bridge.o: platform/native_surround_bridge.c platform/native_surround_bridge.h platform/native_surround.h $(RUNTIME)/cpu.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/%.o: $(RUNTIME)/%.c $(RUNTIME)/compat.h $(RUNTIME)/cpu.h $(RUNTIME)/ds.h $(RUNTIME)/video.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/ventana_psp.o: $(RUNTIME)/ventana_psp.c platform/input.h platform/presentation.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/input.o: platform/input.c platform/input.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/presentation.o: platform/presentation.c platform/presentation.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+$(BUILD_ROOT)/psp_adapters.o: $(RUNTIME)/psp_adapters.c
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -c $< -o $@
+
+$(BUILD_ROOT)/rom_reader.o: platform/rom_reader.c platform/rom_reader.h
+	@mkdir -p $(@D)
+	psp-gcc $(CFLAGS) $(INCLUDES) -Iplatform -c $< -o $@
+
+clean:
+	rm -rf $(BUILD_ROOT)
